@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>sleepwalk</title>
+<meta name="description" content="a violet night made of letters.">
+<meta name="theme-color" content="#0a0418">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; media-src blob:; object-src 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts/fonts.css?v=1">
+<link rel="stylesheet" id="css" href="css/style.css?v=1">
+<script type="module" src="js/boot.js"></script>
+</head>
+<body>
+<canvas id="view" aria-label="A violet night drawn in letters: roses, eyes in the bushes, a gate, an angel in the snow, candles, the moon, stairs going down."></canvas>
+<div class="words" id="words" aria-live="polite"></div>
+<p class="head">s l e e p w a l k</p>
+<p class="stamp" id="stamp"></p>
+<p class="hint" id="hint">scroll down · hold still to grow a rose</p>
+<div class="corner">
+  <button type="button" id="snd" class="quiet" aria-pressed="true">sound</button>
+  <button type="button" id="wake" class="quiet" aria-expanded="false" aria-controls="away">wake up</button>
+</div>
+<nav class="away" id="away" aria-label="other places">
+  <p>wake up somewhere else</p>
+  <a href="https://kokusabo.github.io/present-day/">present day</a>
+  <a href="https://kokusabo.github.io/limbo/">limbo</a>
+  <a href="https://kokusabo.github.io/infinite-garden/">infinite garden</a>
+</nav>
+<div class="lids" id="lids">
+  <p class="title">S L E E P W A L K</p>
+  <p class="sub">a violet night made of letters</p>
+  <button type="button" id="close" class="close">close your eyes</button>
+  <p class="small">sound on, lights off</p>
+</div>
+<noscript><p class="nogl">this dream needs JavaScript.</p></noscript>
+<p class="nogl-msg">this dream needs WebGL to be seen.</p>
+</body>
+</html>
