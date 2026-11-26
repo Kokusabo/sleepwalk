@@ -5,7 +5,7 @@
  * their robes fall in folds, a mantle is thrown over one shoulder, they stand on pedestals
  * with a front, a side and a top; and the stone is grainy, cracked, and has moss on it.
  * And the graves round them: arches, crosses, obelisks. */
-import { TAU, rng, canvas } from './paint.js?v=5';
+import { TAU, rng, canvas } from './paint.js?v=6';
 
 export const POSES = ['pray', 'weep', 'wreath', 'trumpet', 'point', 'kneel', 'cherub'];
 const LINE = '#07051a';

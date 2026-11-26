@@ -352,17 +352,28 @@ export function stains(seed, W, H) {
   return c;
 }
 
-/* ---- branches, bare, drawn as they grow ---- */
-export function branches(seed, W, H) {
+/* ---- boughs, bare, reaching in from one side: thick where they come in, bending and
+ * drooping, splitting again and again until they end in fine twigs ---- */
+export function branches(seed, W, H, right) {
   const R = rng(seed), c = canvas(W, H), x = c.getContext('2d');
-  x.strokeStyle = '#0d0820'; x.lineCap = 'round';
+  if (right) { x.translate(W, 0); x.scale(-1, 1); }
+  x.strokeStyle = '#0b0620'; x.lineCap = 'round'; x.lineJoin = 'round';
   function grow(px, py, a, len, w, depth) {
-    if (depth > 7 || len < 4) return;
-    const ex = px + Math.cos(a) * len, ey = py + Math.sin(a) * len;
-    x.lineWidth = w; x.beginPath(); x.moveTo(px, py); x.lineTo(ex, ey); x.stroke();
-    const n = depth < 2 ? 2 : 2 + (R() < 0.3 ? 1 : 0);
-    for (let i = 0; i < n; i++) grow(ex, ey, a + (R() - 0.5) * 1.1, len * (0.66 + R() * 0.15), w * 0.68, depth + 1);
+    const steps = 5, bend = (R() - 0.5) * 0.6;
+    let cx = px, cy = py, ang = a;
+    for (let i = 0; i < steps; i++) {
+      const nx = cx + Math.cos(ang) * len / steps, ny = cy + Math.sin(ang) * len / steps;
+      x.lineWidth = Math.max(0.6, w * (1 - i / steps * 0.35));
+      x.beginPath(); x.moveTo(cx, cy); x.lineTo(nx, ny); x.stroke();
+      cx = nx; cy = ny; ang += bend / steps + (Math.PI / 2 - ang) * 0.025;     // and the weight of it pulls it down
+    }
+    if (depth >= 7 || w < 0.9) return;
+    const kids = depth < 1 ? 2 : (R() < 0.65 ? 2 : 3);
+    for (let k = 0; k < kids; k++) grow(cx, cy, ang + (k - (kids - 1) / 2) * (0.5 + R() * 0.35) + (R() - 0.5) * 0.3, len * (0.6 + R() * 0.2), w * 0.64, depth + 1);
+    // small twigs along the way
+    if (depth > 2 && R() < 0.8) { x.lineWidth = Math.max(0.6, w * 0.4); x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(ang - 1) * len * 0.25, cy + Math.sin(ang - 1) * len * 0.25); x.stroke(); }
   }
-  for (let i = 0; i < 4; i++) { const left = i % 2 === 0; grow(left ? -10 : W + 10, H * (0.25 + R() * 0.75), (left ? -0.75 : -2.4) + (R() - 0.5) * 0.4, H * 0.22, 12, 0); }
+  grow(-8, H * (0.08 + R() * 0.12), 0.12 + R() * 0.25, W * 0.34, Math.max(6, W * 0.025), 0);
+  if (R() < 0.7) grow(-8, H * (0.3 + R() * 0.2), -0.1 + R() * 0.2, W * 0.24, Math.max(4, W * 0.018), 1);
   return c;
 }
