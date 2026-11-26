@@ -5,7 +5,7 @@
  * rose grow where the light is. */
 import * as THREE from '../vendor/three.module.min.js';
 import { createWorld } from './world.js?v=15';
-import { createField, MODES } from './field.js?v=8';
+import { createField, MODES } from './field.js?v=10';
 import * as sound from './sound.js?v=2';
 
 const $ = function (s) { return document.querySelector(s); };
@@ -43,6 +43,7 @@ function run() {
     U = W < H ? Math.min(W * 1.4, H * 0.8) : Math.min(W, H * 1.25);
     field.source(0, picA, true); field.source(1, picB, true);
     field.size(small ? 8 : 11);
+    if (typeof segs !== 'undefined' && segs.length) field.cracks(segs);
   }
 
   /* ---- where you are: one place at a time, and the way between two ---- */
@@ -153,15 +154,31 @@ function run() {
   let lidT0 = -1;
 
   /* ---- a secret: knock on the glass too many times, and it breaks ---- */
-  let knocks = [], crack = 0, crackShown = 0, crackT = -10, fallT0 = -1;
-  const hit = { x: 0.5, y: 0.5 }, broke = $('#broke');
+  let knocks = [], crack = 0, crackShown = 0, crackT = -10, fallT0 = -1, segs = [];
+  const broke = $('#broke');
+  // a crack runs from a point to the edge of the screen, jagged, now and then splitting off another
+  function crackRun(x, y, ang, len, depth) {
+    const asp = window.innerWidth / window.innerHeight, step = 0.035;
+    let a = ang, gone = 0;
+    while (gone < len) {
+      a += (Math.random() - 0.5) * 0.18; if (Math.random() < 0.18) a += (Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.4);   // straight, then a sharp turn
+      const st = step * (0.8 + Math.random() * 1.2), nx = x + Math.cos(a) * st / asp, ny = y + Math.sin(a) * st;
+      segs.push({ x0: x, y0: y, x1: nx, y1: ny, thick: depth === 0 && Math.random() < 0.55, under: Math.random() < 0.3 });
+      x = nx; y = ny; gone += st;
+      if (x < -0.02 || x > 1.02 || y < -0.02 || y > 1.02) break;
+      if (depth < 2 && Math.random() < (depth ? 0.05 : 0.1)) crackRun(x, y, a + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.6), len * (0.25 + Math.random() * 0.3), depth + 1);
+    }
+  }
+  function impact(x, y, n) { const a0 = Math.random() * TAU2; for (let i = 0; i < n; i++) crackRun(x, y, a0 + i * TAU2 / n + (Math.random() - 0.5) * 0.8, 3, 0); field.cracks(segs); }
+  const TAU2 = Math.PI * 2;
   function knock(cx, cy) {
     if (!started || fallT0 >= 0) return false;
     const t = clock();
     knocks.push(t); knocks = knocks.filter(function (a) { return t - a < 2.4; });
     if (crack === 0 && knocks.length < 7) return false;
-    if (crack === 0) { hit.x = cx / window.innerWidth; hit.y = 1 - cy / window.innerHeight; crack = 0.42; sound.crack(1); }
-    else { crack = Math.min(1.2, crack + 0.1); sound.crack(0.55); }
+    const u = cx / window.innerWidth, v = cy / window.innerHeight;
+    if (crack === 0) { segs = []; impact(u, v, 3); crack = 0.42; sound.crack(1); }
+    else { crack = Math.min(1.2, crack + 0.1); if (Math.random() < 0.45) impact(u, v, 1); sound.crack(0.55); }
     crackT = t;
     if (crack >= 1.2) { fallT0 = t; sound.shatter(); }
     return true;
@@ -235,15 +252,16 @@ function run() {
     let dark = 0;
     if (fallT0 >= 0) {
       const k = t - fallT0;
-      F.uFall.value = smooth(k / 1.4);
+      A.uDrop.value = smooth(k / 1.5);
       dark = smooth((k - 1.0) / 0.6) * (1 - smooth((k - 4.6) / 0.4));
       broke.classList.toggle('on', k > 1.5 && k < 4.4);
       document.documentElement.classList.toggle('broken', k > 1.0 && k < 4.8);
-      if (k > 5) { fallT0 = -1; crack = 0; crackShown = 0; knocks = []; F.uFall.value = 0; lidT0 = t - 0.9; }
+      if (k > 5) { fallT0 = -1; crack = 0; crackShown = 0; knocks = []; segs = []; A.uDrop.value = 0; lidT0 = t - 0.9; }
     } else if (crack > 0 && t - crackT > 6) { crack = Math.max(0, crack - dt * 0.12); }
     crackShown += (crack - crackShown) * (1 - Math.exp(-dt * 14));
-    F.uShatter.value = Math.min(1, crackShown); F.uHit.value.set(hit.x, hit.y); F.uDark.value = dark;
-    const burst = Math.exp(-(t - crackT) * 5) * (crack > 0 ? 1.4 : 0) + (fallT0 >= 0 ? 0.9 : 0);
+    F.uShatter.value = Math.min(1, crackShown); F.uDark.value = dark;
+    A.uCrackAmt.value = Math.min(1, crackShown * 2.4) * (fallT0 >= 0 ? 1 : 1);
+    const burst = Math.exp(-(t - crackT) * 7) * (crack > 0 ? 1.1 : 0) + (fallT0 >= 0 ? 0.7 : 0);
     F.uGlitch.value = Math.max(e('glitch'), burst);
     A.uScramble.value += burst * 0.25;
     let lid = e('blink');
