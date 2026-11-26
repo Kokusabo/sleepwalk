@@ -132,57 +132,99 @@ export function eye(x, cx, cy, s, lookX, lookY, open, glow) {
   x.restore();
 }
 
-/* ---- an angel of stone, wings raised ---- */
+/* ---- an angel of stone, wings raised: every feather laid on, row by row ---- */
+function feather(x, px, py, len, wid, ang, fill, line) {
+  x.save(); x.translate(px, py); x.rotate(ang);
+  x.beginPath(); x.ellipse(len / 2, 0, len / 2, wid / 2, 0, 0, TAU);
+  x.fillStyle = fill; x.fill();
+  x.strokeStyle = line; x.lineWidth = 2.4; x.stroke();
+  x.strokeStyle = 'rgba(215,205,255,0.4)'; x.lineWidth = 1.4; x.beginPath(); x.moveTo(len * 0.06, 0); x.lineTo(len * 0.9, 0); x.stroke();
+  x.restore();
+}
 export function angel(seed) {
-  const R = rng(seed), W = 560, H = 700, c = canvas(W, H), x = c.getContext('2d');
-  const stone = function (y0, y1, light) {
-    const g = x.createLinearGradient(W * 0.3, y0, W * 0.7, y1);
-    g.addColorStop(0, light ? '#5a5196' : '#463e80'); g.addColorStop(0.5, '#2a2360'); g.addColorStop(1, '#100c2a');
-    return g;
-  };
-  const cx = W / 2, sy = H * 0.3;
-  // wings, behind
+  const R = rng(seed), W = 740, H = 800, c = canvas(W, H), x = c.getContext('2d');
+  const cx = W / 2, sy = H * 0.32, LINE = '#07051a';
+  const stone = function (a, b, y0, y1) { const g = x.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+  // the wings, raised: first their whole shape, then the feathers laid over it, the long ones first
   [-1, 1].forEach(function (side) {
-    x.save(); x.translate(cx + side * 18, sy); x.scale(side, 1);
-    x.beginPath(); x.moveTo(0, 0);
-    x.bezierCurveTo(30, -120, 110, -205, 175, -190);
-    x.bezierCurveTo(215, -150, 230, -40, 215, 80);
-    x.bezierCurveTo(205, 180, 185, 260, 165, 330);
-    x.bezierCurveTo(120, 230, 60, 120, 0, 60); x.closePath();
-    x.fillStyle = stone(-200, 330, side < 0); x.fill();
-    x.strokeStyle = '#07051a'; x.lineWidth = 7; x.stroke();
-    x.strokeStyle = 'rgba(150,135,220,0.55)'; x.lineWidth = 3; x.lineCap = 'round';
-    for (let r = 0; r < 6; r++) {                                       // rows of feathers
-      const n = 7 + r;
-      for (let f = 0; f < n; f++) {
-        const u = f / n, v = r / 6;
-        const fx = 20 + u * 180 * (1 - v * 0.25) + v * 25, fy = -150 + u * 120 + v * 75 + (u * u) * 260 * v;
-        x.beginPath(); x.moveTo(fx, fy); x.quadraticCurveTo(fx + 10, fy + 22, fx + 2, fy + 40 + v * 30); x.stroke();
+    x.save(); x.translate(cx + side * 30, sy); x.scale(side, 1);
+    x.beginPath(); x.moveTo(0, -4);
+    x.bezierCurveTo(30, -150, 110, -250, 175, -248);
+    x.bezierCurveTo(240, -240, 262, -150, 262, -40);
+    x.bezierCurveTo(262, 80, 250, 200, 232, 300);
+    x.bezierCurveTo(170, 250, 90, 190, 20, 150); x.closePath();
+    x.fillStyle = stone('#5d559e', '#1e1950', -250, 300); x.fill();
+    x.strokeStyle = LINE; x.lineWidth = 7; x.stroke();
+    // flight feathers: hanging from the outer edge, longest at the tip
+    for (let i = 0; i < 9; i++) {
+      const u = i / 8, bx = 150 + u * 95, by = -200 + u * 120, len = 220 + u * 190;
+      feather(x, bx, by, len, 46, 1.58 - u * 0.18, stone('#6f67b2', '#2a2462', by, by + len), LINE);
+    }
+    // the inner feathers, from the arm down
+    for (let i = 0; i < 8; i++) {
+      const u = i / 7, bx = 18 + u * 130, by = -20 - u * 190, len = 190 + u * 40;
+      feather(x, bx, by, len, 44, 1.62 - u * 0.08, stone('#7c74bc', '#332c6e', by, by + len), LINE);
+    }
+    // small feathers along the top, in rows, like scales
+    for (let r = 0; r < 3; r++) {
+      const n = 6 + r;
+      for (let i = 0; i < n; i++) {
+        const u = i / (n - 1), bx = 14 + u * (200 - r * 18), by = -34 - Math.sin(u * 2.6) * (190 - r * 20) + r * 46, len = 70 + r * 24;
+        feather(x, bx, by, len, 34 - r * 3, 1.5 - u * 0.25, stone('#938bcc', '#4a4290', by, by + len), LINE);
       }
     }
     x.restore();
   });
-  // robe
-  x.beginPath(); x.moveTo(cx - 48, sy - 10); x.bezierCurveTo(cx - 62, sy + 120, cx - 92, sy + 300, cx - 98, sy + 390);
-  x.lineTo(cx + 98, sy + 390); x.bezierCurveTo(cx + 92, sy + 300, cx + 62, sy + 120, cx + 48, sy - 10); x.closePath();
-  x.fillStyle = stone(sy, sy + 390, true); x.fill();
-  x.strokeStyle = '#07051a'; x.lineWidth = 7; x.stroke();
-  x.strokeStyle = 'rgba(150,135,220,0.35)'; x.lineWidth = 3;
-  for (let i = 0; i < 9; i++) { const u = (i + 0.5) / 9 - 0.5, bx = cx + u * 150; x.beginPath(); x.moveTo(cx + u * 70, sy + 90 + R() * 30); x.bezierCurveTo(bx - 6, sy + 200, bx + 8, sy + 300, bx + u * 30, sy + 388); x.stroke(); }
-  // arms folded at the chest
-  x.fillStyle = stone(sy + 40, sy + 120, false);
-  x.beginPath(); x.ellipse(cx, sy + 80, 52, 26, -0.15, 0, TAU); x.fill();
-  x.strokeStyle = 'rgba(35,25,85,0.6)'; x.lineWidth = 3; x.beginPath(); x.ellipse(cx, sy + 80, 52, 26, -0.15, 0.2, 2.9); x.stroke();
-  // head, bowed, with hair
-  x.fillStyle = stone(sy - 110, sy - 20, true);
-  x.beginPath(); x.ellipse(cx + 4, sy - 52, 30, 37, 0.12, 0, TAU); x.fill();
-  x.fillStyle = '#2c2560';
-  x.beginPath(); x.ellipse(cx - 2, sy - 66, 34, 28, 0.1, Math.PI, TAU); x.fill();
-  for (let i = 0; i < 7; i++) { x.beginPath(); x.arc(cx - 30 + i * 9, sy - 40 + Math.sin(i) * 6, 7, 0, TAU); x.fill(); }
-  // pedestal
-  const pg = x.createLinearGradient(cx - 120, 0, cx + 120, 0); pg.addColorStop(0, '#4d4592'); pg.addColorStop(1, '#141030');
-  x.fillStyle = pg; x.fillRect(cx - 118, sy + 386, 236, 22); x.fillRect(cx - 100, sy + 408, 200, H - sy - 408);
-  x.strokeStyle = 'rgba(20,10,50,0.6)'; x.lineWidth = 3; x.strokeRect(cx - 100, sy + 408, 200, H - sy - 410);
+  // the robe, falling in folds to the ground
+  x.beginPath(); x.moveTo(cx - 50, sy - 8); x.bezierCurveTo(cx - 66, sy + 120, cx - 96, sy + 300, cx - 104, sy + 400);
+  x.quadraticCurveTo(cx, sy + 420, cx + 104, sy + 400); x.bezierCurveTo(cx + 96, sy + 300, cx + 66, sy + 120, cx + 50, sy - 8); x.closePath();
+  x.fillStyle = stone('#8f86cc', '#2c2566', sy, sy + 400); x.fill();
+  x.strokeStyle = LINE; x.lineWidth = 6; x.stroke();
+  x.lineWidth = 3;
+  for (let i = 0; i < 8; i++) {
+    const u = (i + 0.5) / 8 - 0.5, bx = cx + u * 170;
+    x.strokeStyle = 'rgba(20,14,50,0.75)'; x.beginPath(); x.moveTo(cx + u * 60, sy + 120 + R() * 30); x.bezierCurveTo(bx - 8, sy + 220, bx + 8, sy + 320, bx + u * 24, sy + 398); x.stroke();
+    x.strokeStyle = 'rgba(200,190,255,0.35)'; x.beginPath(); x.moveTo(cx + u * 60 + 7, sy + 130 + R() * 30); x.bezierCurveTo(bx, sy + 230, bx + 14, sy + 320, bx + u * 24 + 7, sy + 396); x.stroke();
+  }
+  // hands together at the chest
+  x.fillStyle = '#9d95d8'; x.strokeStyle = LINE; x.lineWidth = 3;
+  x.beginPath(); x.ellipse(cx - 8, sy + 70, 14, 30, -0.25, 0, TAU); x.fill(); x.stroke();
+  x.beginPath(); x.ellipse(cx + 8, sy + 70, 14, 30, 0.25, 0, TAU); x.fill(); x.stroke();
+  x.lineWidth = 4; x.beginPath(); x.moveTo(cx - 44, sy + 30); x.quadraticCurveTo(cx - 40, sy + 92, cx - 14, sy + 98); x.moveTo(cx + 44, sy + 30); x.quadraticCurveTo(cx + 40, sy + 92, cx + 14, sy + 98); x.stroke();
+  // the head, bowed, hair falling
+  x.fillStyle = stone('#b8b0ea', '#6b62a8', sy - 100, sy - 10);
+  x.beginPath(); x.ellipse(cx + 3, sy - 50, 30, 37, 0.14, 0, TAU); x.fill(); x.strokeStyle = LINE; x.lineWidth = 4; x.stroke();
+  x.fillStyle = '#3a3274';
+  x.beginPath(); x.ellipse(cx - 2, sy - 66, 35, 27, 0.12, Math.PI, TAU); x.fill();
+  for (let i = 0; i < 8; i++) { x.beginPath(); x.arc(cx - 33 + i * 9, sy - 42 + Math.sin(i * 1.3) * 6, 7, 0, TAU); x.fill(); }
+  x.strokeStyle = 'rgba(20,14,50,0.8)'; x.lineWidth = 2; x.beginPath(); x.moveTo(cx - 6, sy - 46); x.lineTo(cx + 4, sy - 44); x.moveTo(cx + 12, sy - 44); x.lineTo(cx + 22, sy - 46); x.stroke();
+  // a halo, faint
+  x.strokeStyle = 'rgba(240,230,255,0.7)'; x.lineWidth = 4; x.beginPath(); x.ellipse(cx + 2, sy - 96, 38, 9, 0.1, 0, TAU); x.stroke();
+  // the pedestal
+  const pg = x.createLinearGradient(cx - 130, 0, cx + 130, 0); pg.addColorStop(0, '#5a5298'); pg.addColorStop(1, '#141030');
+  x.fillStyle = pg; x.fillRect(cx - 124, sy + 398, 248, 24); x.fillRect(cx - 104, sy + 422, 208, H - sy - 422);
+  x.strokeStyle = LINE; x.lineWidth = 4; x.strokeRect(cx - 124, sy + 398, 248, 24); x.strokeRect(cx - 104, sy + 422, 208, H - sy - 424);
+  return c;
+}
+
+/* ---- a rose on a long stem, with leaves and thorns, the way roses are drawn in letters ---- */
+export function roseStem(seed, w, tone) {
+  const R = rng(seed), h = Math.round(w * 2.4), c = canvas(w, h), x = c.getContext('2d');
+  const head = rose(seed, Math.round(w * 0.9), tone), hx = w / 2, hy = w * 0.45;
+  // the stem, curving a little
+  const bend = (R() - 0.5) * w * 0.5;
+  x.strokeStyle = '#1d3a7a'; x.lineWidth = Math.max(2, w * 0.045); x.lineCap = 'round';
+  x.beginPath(); x.moveTo(hx, hy + w * 0.2); x.bezierCurveTo(hx + bend, h * 0.45, hx - bend * 0.6, h * 0.75, hx + bend * 0.3, h - 2); x.stroke();
+  x.strokeStyle = '#3f6ad0'; x.lineWidth = Math.max(1, w * 0.015);
+  x.beginPath(); x.moveTo(hx + 1, hy + w * 0.2); x.bezierCurveTo(hx + bend + 1, h * 0.45, hx - bend * 0.6 + 1, h * 0.75, hx + bend * 0.3 + 1, h - 2); x.stroke();
+  // two leaves and a few thorns
+  [[0.5, -1], [0.7, 1]].forEach(function (l, i) {
+    const L = leaf(seed + i * 3, w * 0.55, i), ly = h * l[0];
+    x.save(); x.translate(hx + bend * 0.2, ly); x.rotate(l[1] > 0 ? -0.5 : Math.PI + 0.5); x.drawImage(L, 0, -L.height / 2); x.restore();
+  });
+  x.fillStyle = '#16306a';
+  for (let i = 0; i < 4; i++) { const ty = h * (0.35 + i * 0.13), tx = hx + bend * 0.25 + (i % 2 ? 1 : -1) * w * 0.025; x.beginPath(); x.moveTo(tx, ty); x.lineTo(tx + (i % 2 ? 1 : -1) * w * 0.06, ty - w * 0.03); x.lineTo(tx, ty - w * 0.05); x.fill(); }
+  x.drawImage(head, hx - head.width / 2, hy - head.height / 2);
   return c;
 }
 

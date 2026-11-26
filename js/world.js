@@ -3,9 +3,9 @@
  * bushes, a gate and its steps, an angel in the snow, candles, a photocopy, the moon, and
  * stairs going further down; then again, never the same twice. Everything here is painted
  * small and soft: the field turns it into letters. */
-import { TAU, rng, canvas, rose, leaf, bush, eye, angel, gateFrame, gateDoor, candle, flame, glassPlate, moon, fog, stains, branches } from './paint.js?v=4';
+import { TAU, rng, rose, roseStem, leaf, bush, eye, angel, gateFrame, gateDoor, candle, flame, glassPlate, moon, fog, stains, branches } from './paint.js?v=5';
 
-export const SPAN = 1.35;                       // how tall one place is, in screens
+export const SPAN = 1.6;                        // how far a place's own sky reaches above and below the screen
 const FIRST = ['field', 'bloom', 'eyes', 'gate', 'angel', 'candles', 'xerox', 'moon', 'stairs'];
 const LINES = {
   title: ['', 'scroll down, slowly'],
@@ -30,10 +30,10 @@ function img(x, c, cx, cy, wpx, rot, a) {
 }
 // a vertical band of colour that fades to nothing at both ends
 function band(x, w, y0, y1, cols, fade) {
-  const g = x.createLinearGradient(0, y0, 0, y1), f = fade === undefined ? 0.16 : fade;
-  g.addColorStop(0, 'rgba(0,0,0,0)');
+  const g = x.createLinearGradient(0, y0, 0, y1), f = fade === undefined ? 0 : fade;
+  if (f > 0) g.addColorStop(0, 'rgba(0,0,0,0)');
   cols.forEach(function (c, i) { g.addColorStop(f + (1 - 2 * f) * i / Math.max(1, cols.length - 1), c); });
-  g.addColorStop(1, 'rgba(0,0,0,0)');
+  if (f > 0) g.addColorStop(1, 'rgba(0,0,0,0)');
   x.fillStyle = g; x.fillRect(0, y0, w, y1 - y0);
 }
 const FOG = fog(128), FOGD = fog(128, 'rgba(120,90,220,0.4)');
@@ -57,39 +57,42 @@ function falling(x, w, y0, y1, t, seed, n, kind, U) {
 /* ---- the places ---- */
 const MAKERS = {
   title: function (seed) {
-    const roses = [0, 1, 2, 3].map(function (k) { return rose(seed + k, 160, k); }), b = bush(seed + 9, 520, 200, 0), mn = moon(seed, 160);
+    const roses = [0, 1, 2, 3].map(function (k) { return roseStem(seed + k, 150, k); }), b = bush(seed + 9, 520, 200, 0), mn = moon(seed, 160);
     return { draw: function (x, w, h, dy, t, env) {
       const U = env.U, cy = h / 2 + dy;
-      band(x, w, cy - SPAN * h / 2, cy + SPAN * h / 2, ['#1a0c3c', '#3a1c74', '#2a1458', '#0d0620'], 0.02);
+      band(x, w, cy - h * 0.8, cy + h * 0.8, ['#1a0c3c', '#3a1c74', '#2a1458', '#0d0620'], 0.02);
       img(x, mn, w * 0.78, cy - h * 0.36 + dy * -0.3, U * 0.32);
       clouds(x, w, cy - h * 0.55, h * 0.5, t, seed, 9, U);
       // the name, in letters spaced like a whisper
-      const word = 'SLEEPWALK', fs = U * 0.12, sp = fs * 0.62 + U * 0.025;
+      const word = 'SLEEPWALK', sp = Math.min(U * 0.1, w * 0.86 / word.length), fs = sp * 1.25;
       x.save(); x.font = fs + 'px "Instrument Serif", serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
       for (let i = 0; i < word.length; i++) { x.globalAlpha = 0.75 + 0.25 * Math.sin(t * 0.7 + i * 0.8); x.fillStyle = '#f5e2ff'; x.fillText(word[i], w / 2 + (i - (word.length - 1) / 2) * sp, cy - h * 0.06 + Math.sin(t * 0.5 + i) * U * 0.004); }
       x.restore();
-      img(x, b, w / 2, cy + h * 0.42, w * 1.1);
-      for (let i = 0; i < 9; i++) { const u = (i + 0.5) / 9; img(x, roses[i % 4], u * w, cy + h * (0.33 + (i % 2) * 0.06), U * (0.12 + (i % 3) * 0.035), Math.sin(t * 0.4 + i) * 0.1); }
+      img(x, b, w / 2, cy + h * 0.42, w * 1.1, 0, 0.6);
+      const n = w > h ? 7 : 4;
+      for (let i = 0; i < n; i++) { const u = (i + 0.5) / n, s = U * (0.16 + (i % 3) * 0.04); img(x, roses[i % 4], u * w, cy + h * 0.5 - s * 0.6 + (i % 2) * h * 0.05, s, Math.sin(t * 0.4 + i) * 0.06 + (u - 0.5) * 0.3); }
     } };
   },
 
   field: function (seed) {
-    const R = rng(seed), roses = [0, 1, 2, 3, 4, 5].map(function (k) { return rose(seed * 3 + k, 120, k % 4); });
+    const R = rng(seed), roses = [0, 1, 2, 3, 4, 5].map(function (k) { return rose(seed * 3 + k, 160, k % 4); }), stems = [0, 1, 2, 3].map(function (k) { return roseStem(seed * 5 + k, 160, k); });
     const trees = bush(seed + 5, 700, 260, 2), rows = [bush(seed + 6, 700, 200, 0), bush(seed + 7, 700, 220, 1), bush(seed + 8, 700, 240, 0)];
     const items = [];
-    for (let i = 0; i < 80; i++) { const d = Math.pow(R(), 0.75); items.push({ u: R(), d: d, r: Math.floor(R() * roses.length), ph: R() * 6 }); }
+    for (let i = 0; i < 22; i++) { const d = Math.pow(R(), 0.6); items.push({ u: R(), d: d, r: Math.floor(R() * roses.length), ph: R() * 6 }); }
     items.sort(function (a, b) { return a.d - b.d; });
     return { draw: function (x, w, h, dy, t, env) {
-      const U = env.U, cy = h / 2 + dy, top = cy - SPAN * h / 2;
+      const U = env.U, cy = h / 2 + dy, top = cy - h * 0.8;
       band(x, w, top, top + h * 0.75, ['#6a48c0', '#4a2c95', '#24124f'], 0.05);
       clouds(x, w, top + h * 0.05, h * 0.25, t, seed, 7, U, FOGD);
       x.save(); x.globalAlpha = 0.95; img(x, trees, w / 2, cy - h * 0.18 + dy * -0.25, w * 1.3); x.restore();
       x.fillStyle = 'rgba(6,3,20,0.55)'; x.fillRect(0, cy - h * 0.2 + dy * -0.25, w, h);    // the trees go dark
-      rows.forEach(function (b, k) { img(x, b, w / 2, cy + h * (0.0 + k * 0.17), w * (1.2 + k * 0.25)); });
+      rows.forEach(function (b, k) { img(x, b, w / 2, cy + h * (0.0 + k * 0.17), w * (1.2 + k * 0.25), 0, 0.55 + k * 0.1); });
       items.forEach(function (it) {
-        const py = cy - h * 0.08 + it.d * h * 0.62 + dy * (it.d * 0.3), s = U * (0.035 + it.d * 0.12);
+        const py = cy - h * 0.08 + it.d * h * 0.5 + dy * (it.d * 0.3), s = U * (0.07 + it.d * 0.12);
         img(x, roses[it.r], it.u * w, py, s, Math.sin(t * 0.6 + it.ph) * 0.12);
       });
+      const n = w > h ? 5 : 3;
+      for (let i = 0; i < n; i++) { const u = (i + 0.5) / n + (i % 2 ? 0.04 : -0.04), s = U * (0.22 + (i % 2) * 0.05); img(x, stems[i % 4], u * w, cy + h * 0.55 - s * 0.7 + dy * 0.35, s, Math.sin(t * 0.5 + i * 2) * 0.05); }
       falling(x, w, top, top + SPAN * h, t, seed, 10, 'petal', U);
     } };
   },
@@ -99,26 +102,26 @@ const MAKERS = {
     const leaves = [0, 1, 2].map(function (k) { return leaf(seed + k, 160, k % 2); });
     const spots = [[-0.42, -0.3, 0.42], [0.4, -0.32, 0.38], [-0.38, 0.3, 0.46], [0.42, 0.28, 0.44], [0, -0.48, 0.32], [0.05, 0.5, 0.34]];
     return { draw: function (x, w, h, dy, t, env) {
-      const U = env.U, cy = h / 2 + dy, near = smooth(1 - Math.abs(dy) / (h * 0.9));
-      band(x, w, cy - SPAN * h / 2, cy + SPAN * h / 2, ['#0c0520', '#1e0d45', '#0c0520']);
-      for (let i = 0; i < 10; i++) img(x, leaves[i % 3], w / 2 + Math.cos(i * 2.1) * U * 0.5, cy + Math.sin(i * 1.7) * U * 0.32, U * 0.35, i * 1.3 + Math.sin(t * 0.3 + i) * 0.05);
+      const U = env.U, cy = h / 2 + dy, near = smooth(env.age / 3);
+      band(x, w, cy - h * 0.8, cy + h * 0.8, ['#0c0520', '#1e0d45', '#0c0520']);
+      for (let i = 0; i < 10; i++) img(x, leaves[i % 3], w / 2 + Math.cos(i * 2.1) * U * 0.5, cy + Math.sin(i * 1.7) * U * 0.32, U * 0.35, i * 1.3 + Math.sin(t * 0.3 + i) * 0.05, 0.7);
       spots.forEach(function (s, k) { img(x, others[k], w / 2 + s[0] * Math.max(w, U) * 0.95, cy + s[1] * h * 0.9 + dy * 0.15, U * s[2], Math.sin(t * 0.25 + k) * 0.15); });
       img(x, big, w / 2, cy, U * (0.55 + 0.32 * near) * (1 + 0.02 * Math.sin(t * 0.8)), t * 0.05 + Math.sin(t * 0.3) * 0.1);
-      falling(x, w, cy - SPAN * h / 2, cy + SPAN * h / 2, t, seed, 14, 'petal', U);
+      falling(x, w, cy - h * 0.8, cy + h * 0.8, t, seed, 14, 'petal', U);
     } };
   },
 
   eyes: function (seed) {
-    const R = rng(seed), b1 = bush(seed + 1, 700, 260, 0), b2 = bush(seed + 2, 700, 260, 2), roses = [0, 1, 2].map(function (k) { return rose(seed + k, 120, k); });
+    const R = rng(seed), b1 = bush(seed + 1, 700, 260, 0), b2 = bush(seed + 2, 700, 260, 2), roses = [0, 1, 2].map(function (k) { return rose(seed + k, 160, k); });
     const eyes = [];
     for (let i = 0; i < 11; i++) eyes.push({ u: 0.08 + R() * 0.84, v: -0.42 + R() * 0.8, s: 0.06 + R() * 0.07, open: 0, blink: -1, next: 2 + R() * 8, awake: R() < 0.3 });
     eyes.push({ u: 0.5, v: -0.12, s: 0.3, open: 0, blink: -1, next: 6, awake: true, big: true });
     return { draw: function (x, w, h, dy, t, env) {
       const U = env.U, cy = h / 2 + dy, dt = env.dt;
-      band(x, w, cy - SPAN * h / 2, cy + SPAN * h / 2, ['#07031a', '#140a33', '#07031a']);
-      img(x, b2, w / 2, cy - h * 0.25, w * 1.4, 0, 0.6); img(x, b1, w / 2, cy + h * 0.35, w * 1.4);
-      for (let i = 0; i < 7; i++) img(x, roses[i % 3], w * (i + 0.5) / 7, cy + h * (0.3 + (i % 2) * 0.08), U * 0.1);
-      const near = smooth(1 - Math.abs(dy) / (h * 0.8));
+      band(x, w, cy - h * 0.8, cy + h * 0.8, ['#07031a', '#140a33', '#07031a']);
+      img(x, b2, w / 2, cy - h * 0.25, w * 1.4, 0, 0.45); img(x, b1, w / 2, cy + h * 0.35, w * 1.4, 0, 0.7);
+      for (let i = 0; i < 6; i++) img(x, roses[i % 3], w * (i + 0.5) / 6, cy + h * (0.32 + (i % 2) * 0.07), U * 0.15);
+      const near = smooth((env.age - 0.6) / 2.5);
       eyes.forEach(function (e) {
         const ex = e.u * w, ey = cy + e.v * h, s = U * e.s;
         const dx = env.lx - ex, dyl = env.ly - ey, dist = Math.hypot(dx, dyl);
@@ -137,14 +140,14 @@ const MAKERS = {
   gate: function (seed) {
     const frame = gateFrame(seed), door = gateDoor(seed), trees = bush(seed + 3, 500, 600, 2), br = branches(seed, 600, 500);
     return { draw: function (x, w, h, dy, t, env) {
-      const U = env.U, cy = h / 2 + dy, top = cy - SPAN * h / 2;
+      const U = env.U, cy = h / 2 + dy, top = cy - h * 0.8;
       band(x, w, top, cy + h * 0.2, ['#d6c4ff', '#9a7ee6', '#5a3aa8', '#24124f'], 0.04);
       clouds(x, w, top + h * 0.05, h * 0.3, t, seed, 6, U, FOGD);
       img(x, trees, -w * 0.02, cy - h * 0.05, U * 0.75); img(x, trees, w * 1.02, cy - h * 0.08, U * 0.75);
       img(x, br, w * 0.15, cy - h * 0.3, U * 0.6, 0, 0.8);
       const gw = U * 0.8, gy = cy - h * 0.12, gh = gw * frame.height / frame.width;
       // its doors swing open as you come near
-      const open = smooth((-dy / h + 0.35) / 0.6), dwd = gw * 190 / 640, dh = gw * 400 / 640, dtop = gy - gh / 2 + gh * 150 / 560;
+      const open = smooth((env.age - 1) / 3.5), dwd = gw * 190 / 640, dh = gw * 400 / 640, dtop = gy - gh / 2 + gh * 150 / 560;
       [-1, 1].forEach(function (side) {
         const hinge = w / 2 + side * gw * 180 / 640, sc = Math.cos(open * 1.35);
         x.save(); x.translate(hinge, dtop); x.scale(-side * Math.max(0.06, sc), 1);
@@ -165,7 +168,7 @@ const MAKERS = {
   angel: function (seed) {
     const a = angel(seed), br = branches(seed + 1, 700, 600), ivy = bush(seed + 2, 260, 600, 1);
     return { draw: function (x, w, h, dy, t, env) {
-      const U = env.U, cy = h / 2 + dy, top = cy - SPAN * h / 2, bot = cy + SPAN * h / 2;
+      const U = env.U, cy = h / 2 + dy, top = cy - h * 0.8, bot = cy + h * 0.8;
       band(x, w, top, bot, ['#12093a', '#4a36a0', '#3a2a88', '#0c0628']);
       const glow = x.createRadialGradient(w / 2, cy - h * 0.05, 0, w / 2, cy - h * 0.05, U * 0.8);
       glow.addColorStop(0, 'rgba(252,248,255,1)'); glow.addColorStop(0.45, 'rgba(225,205,255,0.85)'); glow.addColorStop(1, 'rgba(120,90,220,0)');
@@ -188,7 +191,7 @@ const MAKERS = {
     const R = rng(seed), plate = glassPlate(seed, 600, 300), cs = [0, 1, 2].map(function (k) { return { c: candle(seed + k, 70, 90 + R() * 70), u: [-0.16, 0.02, 0.17][k], v: [0.0, -0.06, 0.03][k] }; });
     return { draw: function (x, w, h, dy, t, env) {
       const U = env.U, cy = h / 2 + dy;
-      band(x, w, cy - SPAN * h / 2, cy + SPAN * h / 2, ['#05020f', '#120926', '#05020f']);
+      band(x, w, cy - h * 0.8, cy + h * 0.8, ['#05020f', '#120926', '#05020f']);
       img(x, plate, w / 2, cy + h * 0.12, U * 0.95);
       cs.forEach(function (k, i) {
         const cw = U * 0.14, ch = cw * k.c.height / k.c.width, px = w / 2 + k.u * U, py = cy + k.v * U + h * 0.02;
@@ -202,21 +205,22 @@ const MAKERS = {
     const s = stains(seed, 420, 420);
     return { draw: function (x, w, h, dy, t, env) {
       const U = env.U, cy = h / 2 + dy, jit = Math.floor(t * 5) % 7 === 0 ? 2 : 0;
-      band(x, w, cy - SPAN * h / 2, cy + SPAN * h / 2, ['#0c0814', '#0c0814'], 0.1);
+      band(x, w, cy - h * 0.8, cy + h * 0.8, ['#0c0814', '#0c0814'], 0.1);
       x.save(); x.globalAlpha = smooth(1 - Math.abs(dy) / (h * 1.1)); img(x, s, w / 2 + jit, cy, Math.max(w, U * 1.1) * (1.02 + 0.02 * Math.sin(t * 0.2)), Math.sin(t * 0.07) * 0.03); x.restore();
     } };
   },
 
   moon: function (seed) {
-    const m = moon(seed, 300), b = bush(seed + 1, 700, 240, 2), roses = [0, 1, 2].map(function (k) { return rose(seed + k * 5, 120, (k + 2) % 4); }), br = branches(seed + 3, 600, 500);
+    const m = moon(seed, 300), b = bush(seed + 1, 700, 240, 2), roses = [0, 1, 2].map(function (k) { return roseStem(seed + k * 5, 150, (k + 2) % 4); }), br = branches(seed + 3, 600, 500);
     return { draw: function (x, w, h, dy, t, env) {
       const U = env.U, cy = h / 2 + dy;
-      band(x, w, cy - SPAN * h / 2, cy + SPAN * h / 2, ['#120830', '#2e1a6b', '#1a0d40', '#07031a']);
+      band(x, w, cy - h * 0.8, cy + h * 0.8, ['#120830', '#2e1a6b', '#1a0d40', '#07031a']);
       img(x, m, w * 0.6, cy - h * 0.12 + dy * -0.4, U * 0.6);
       clouds(x, w, cy - h * 0.35, h * 0.45, t * 2, seed, 8, U, FOGD);
       img(x, br, w * 0.12, cy - h * 0.35, U * 0.7, 0, 0.95);
-      img(x, b, w / 2, cy + h * 0.4, w * 1.3);
-      for (let i = 0; i < 8; i++) img(x, roses[i % 3], w * (i + 0.5) / 8, cy + h * (0.32 + (i % 2) * 0.05), U * 0.1, Math.sin(t * 0.5 + i) * 0.1);
+      img(x, b, w / 2, cy + h * 0.4, w * 1.3, 0, 0.6);
+      const n = w > h ? 6 : 3;
+      for (let i = 0; i < n; i++) { const s = U * (0.15 + (i % 2) * 0.04); img(x, roses[i % 3], w * (i + 0.5) / n, cy + h * 0.52 - s * 0.6, s, Math.sin(t * 0.5 + i) * 0.06); }
     } };
   },
 
@@ -224,7 +228,7 @@ const MAKERS = {
     const ivy = bush(seed + 1, 300, 600, 0);
     return { draw: function (x, w, h, dy, t, env) {
       const U = env.U, cy = h / 2 + dy, vy = cy - h * 0.2;
-      band(x, w, cy - SPAN * h / 2, cy + SPAN * h / 2, ['#05020f', '#0e0726', '#05020f']);
+      band(x, w, cy - h * 0.8, cy + h * 0.8, ['#05020f', '#0e0726', '#05020f']);
       // a doorway of light far below
       const g = x.createRadialGradient(w / 2, vy, 0, w / 2, vy, U * 0.25); g.addColorStop(0, 'rgba(235,215,255,0.9)'); g.addColorStop(1, 'rgba(160,120,255,0)');
       x.fillStyle = g; x.fillRect(w / 2 - U * 0.3, vy - U * 0.3, U * 0.6, U * 0.6);
@@ -267,20 +271,22 @@ export function createWorld(seed) {
   }
   return {
     place: place,
-    // a rose grown where you held the light
-    plant: function (u, wy, t) { blooms.push({ u: u, wy: wy, born: t, c: rose(Math.floor(Math.random() * 1e9), 220), rot: Math.random() * TAU, s: 0.18 + Math.random() * 0.14 }); if (blooms.length > 14) blooms.shift(); },
-    draw: function (x, w, h, cam, t, env) {
+    // a rose grown where you held the light, in the place you were
+    plant: function (i, u, v, t) { blooms.push({ i: i, u: u, v: v, born: t, c: roseStem(Math.floor(Math.random() * 1e9), 160), rot: (Math.random() - 0.5) * 0.4, s: 0.2 + Math.random() * 0.1 }); if (blooms.length > 14) blooms.shift(); },
+    // one place, the whole screen, a little higher or lower while you pass through
+    draw: function (i, x, w, h, drift, t, env) {
       x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
       x.fillStyle = '#05020f'; x.fillRect(0, 0, w, h);
-      const lo = Math.max(0, Math.floor((cam - 1.2) / SPAN)), hi = Math.floor((cam + 1.2) / SPAN);
-      for (let i = lo; i <= hi; i++) { const p = place(i), dy = ((i + 0.5) * SPAN - cam) * h; x.save(); p.draw(x, w, h, dy, t, env); x.restore(); }
-      for (let i = blooms.length - 1; i >= 0; i--) {
-        const b = blooms[i], age = t - b.born, g = smooth(age / 1.8) * (1 - smooth((age - 30) / 4));
-        if (age > 34) { blooms.splice(i, 1); continue; }
-        img(x, b.c, b.u * w, h / 2 + (b.wy - cam) * h, env.U * b.s * (0.2 + 0.8 * g), b.rot + age * 0.03, Math.min(1, g * 1.5));
+      x.save(); place(i).draw(x, w, h, drift, t, env); x.restore();
+      for (let k = blooms.length - 1; k >= 0; k--) {
+        const b = blooms[k], age = t - b.born, g = smooth(age / 1.8) * (1 - smooth((age - 40) / 4));
+        if (age > 44) { blooms.splice(k, 1); continue; }
+        if (b.i !== i) continue;
+        const s = env.U * b.s * (0.3 + 0.7 * g), hgt = s * 2.4;
+        // it grows up out of the ground, its flower where you held the light
+        img(x, b.c, b.u * w, b.v * h + drift + hgt * 0.32, s, b.rot + Math.sin(t * 0.5 + k) * 0.04, Math.min(1, g * 1.5));
       }
-      // forget places far behind
-      cache.forEach(function (p, i) { if (i < lo - 2 || i > hi + 3) cache.delete(i); });
+      cache.forEach(function (p, k) { if (k < i - 3 || k > i + 4) cache.delete(k); });
     }
   };
 }

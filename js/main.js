@@ -1,10 +1,11 @@
 /* main.js - sleepwalk: a violet night made of letters. You hold a candle (the cursor, or
- * your finger) and walk down through a dream: roses, eyes in the bushes, a gate, an angel,
- * candles, a photocopy, the moon, stairs. Scroll or swipe to go deeper; hold still to make
- * a rose grow where the light is. */
+ * your finger) and walk down through a dream, one place at a time: roses, eyes in the
+ * bushes, a gate, an angel, candles, a photocopy, the moon, stairs. Scroll or swipe to go
+ * deeper, and the next place comes through the letters of this one; hold still to make a
+ * rose grow where the light is. */
 import * as THREE from '../vendor/three.module.min.js';
-import { createWorld, SPAN } from './world.js?v=3';
-import { createField } from './field.js?v=2';
+import { createWorld } from './world.js?v=6';
+import { createField, MODES } from './field.js?v=5';
 import * as sound from './sound.js?v=1';
 
 const $ = function (s) { return document.querySelector(s); };
@@ -20,7 +21,6 @@ function showSound(on) { sndBtn.setAttribute('aria-pressed', on ? 'true' : 'fals
 sndBtn.addEventListener('click', function () { showSound(sound.toggle()); });
 wake.addEventListener('click', function () { const open = away.classList.toggle('on'); wake.setAttribute('aria-expanded', open ? 'true' : 'false'); });
 
-/* ---- the eye ---- */
 const view = $('#view');
 let renderer = null;
 try { renderer = new THREE.WebGLRenderer({ canvas: view, antialias: false, powerPreference: 'high-performance' }); } catch (e) { renderer = null; }
@@ -29,7 +29,7 @@ else run();
 
 function run() {
   const field = createField(renderer), A = field.ascii, F = field.final;
-  const pic = document.createElement('canvas'), px = pic.getContext('2d');
+  const picA = document.createElement('canvas'), picB = document.createElement('canvas'), xa = picA.getContext('2d'), xb = picB.getContext('2d');
   const visit = (Math.random() * 1e9) | 0, world = createWorld(visit);
   let W = 1, H = 1, U = 1, small = false;
   function size() {
@@ -37,39 +37,55 @@ function run() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(window.innerWidth, window.innerHeight, false);
     const div = small ? 3 : 4;
-    pic.width = Math.max(32, Math.round(window.innerWidth / div)); pic.height = Math.max(32, Math.round(window.innerHeight / div));
-    W = pic.width; H = pic.height; U = Math.min(W, H * 1.25);
-    field.source(pic, true);
+    [picA, picB].forEach(function (c) { c.width = Math.max(32, Math.round(window.innerWidth / div)); c.height = Math.max(32, Math.round(window.innerHeight / div)); });
+    W = picA.width; H = picA.height;
+    // on a tall screen things are drawn larger than its width alone would allow, so they are not lost
+    U = W < H ? Math.min(W * 1.4, H * 0.8) : Math.min(W, H * 1.25);
+    field.source(0, picA, true); field.source(1, picB, true);
     field.size(small ? 8 : 11);
   }
 
-  /* ---- where you are, and where the light is ---- */
-  let cam = SPAN * 0.5, camT = cam, camV = 0, started = false, startedAt = 0;
+  /* ---- where you are: one place at a time, and the way between two ---- */
+  let pos = 0, target = 0, vel = 0, rest = 0, gesture = false, lastWheel = -1, started = false, startedAt = 0;
+  let near = 0, arrivedAt = 0;
   const light = { x: 0.5, y: 0.45, tx: 0.5, ty: 0.45, lastMove: -10 };
   function setLight(cx, cy) { light.tx = cx / window.innerWidth; light.ty = 1 - cy / window.innerHeight; light.lastMove = clock(); }
-  function go(d) { if (!started) return; camT = Math.max(SPAN * 0.5 - 0.25, camT + d); seen(); }
   let moved = false;
   const hint = $('#hint');
-  function seen() { if (!moved && camT > SPAN * 0.5 + 0.2) { moved = true; hint.classList.remove('on'); } }
+  function seen() { if (!moved && target > 0.3) { moved = true; hint.classList.remove('on'); } }
+  function nudge(dv) {
+    if (!started) return;
+    if (!gesture || clock() - lastWheel > 0.25) { gesture = true; rest = Math.round(pos); }
+    target = Math.max(0, target + dv); lastWheel = clock(); seen();
+  }
+  function step(n) { if (!started) return; gesture = false; target = Math.max(0, Math.round(target) + n); seen(); }
+  // when a push ends, settle on a place: the next one if you pushed at all
+  function settle() {
+    gesture = false;
+    const d = target - rest;
+    let n = Math.round(target);
+    if (Math.abs(d) > 0.12 && n === rest) n = rest + Math.sign(d);
+    target = Math.max(0, n);
+  }
 
-  window.addEventListener('wheel', function (e) { e.preventDefault(); go(e.deltaY * (e.deltaMode === 1 ? 0.035 : 0.0011)); }, { passive: false });
+  window.addEventListener('wheel', function (e) { e.preventDefault(); nudge(Math.max(-2, Math.min(2, e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0016)))); }, { passive: false });
   window.addEventListener('keydown', function (e) {
-    if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(0.55); }
-    if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); go(-0.55); }
+    if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); step(1); }
+    if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); step(-1); }
   });
 
-  // touch: drag to go deeper; the light follows the finger. hold still: a rose grows there
   let drag = null, holdTimer = 0, ripple = { x: 0.5, y: 0.5, t: -10, a: 0 };
   function isUI(el) { return el && el.closest && el.closest('a, button, .away, .lids'); }
   function rippleAt(cx, cy, a) { ripple = { x: cx / window.innerWidth, y: 1 - cy / window.innerHeight, t: clock(), a: a }; }
   view.addEventListener('pointerdown', function (e) {
     if (!started || isUI(e.target)) return;
     setLight(e.clientX, e.clientY);
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, last: e.clientY, lt: clock(), v: 0, moved: false, touch: e.pointerType !== 'mouse' };
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t0: target, lt: clock(), ly: e.clientY, v: 0, moved: false, touch: e.pointerType !== 'mouse' };
+    if (drag.touch) { gesture = true; rest = Math.round(pos); }
     clearTimeout(holdTimer);
     holdTimer = setTimeout(function () {
       if (!drag || drag.moved) return;
-      world.plant(drag.x / window.innerWidth, cam + (drag.y / window.innerHeight - 0.5), clock());
+      world.plant(near, drag.x / window.innerWidth, drag.y / window.innerHeight, clock());
       rippleAt(drag.x, drag.y, 0.5); sound.bloom();
     }, 420);
   });
@@ -78,18 +94,20 @@ function run() {
     if (!drag || drag.id !== e.pointerId) return;
     if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 12) drag.moved = true;
     if (drag.touch && drag.moved) {
-      const now = clock(), d = (drag.last - e.clientY) / window.innerHeight * 1.15;
-      go(d); drag.v = d / Math.max(0.008, now - drag.lt); drag.last = e.clientY; drag.lt = now;
+      const now = clock();
+      target = Math.max(0, drag.t0 + (drag.y - e.clientY) / window.innerHeight * 1.5); lastWheel = now; seen();
+      drag.v = (drag.ly - e.clientY) / window.innerHeight / Math.max(0.008, now - drag.lt); drag.ly = e.clientY; drag.lt = now;
     }
   });
   window.addEventListener('pointerup', function (e) {
     if (!drag || drag.id !== e.pointerId) return;
     clearTimeout(holdTimer);
-    if (drag.touch && drag.moved) camV = Math.max(-3, Math.min(3, drag.v)) * 0.35;
-    else if (!drag.moved && clock() - drag.lt < 0.35) { rippleAt(e.clientX, e.clientY, 0.35); sound.tick(); }
+    if (drag.touch && drag.moved) { if (Math.abs(drag.v) > 0.8 && Math.round(target) === rest) target = rest + Math.sign(drag.v); settle(); }
+    else if (drag.touch) gesture = false;
+    if (!drag.moved && clock() - drag.lt < 0.35) { rippleAt(e.clientX, e.clientY, 0.35); sound.tick(); }
     drag = null;
   });
-  window.addEventListener('pointercancel', function () { clearTimeout(holdTimer); drag = null; });
+  window.addEventListener('pointercancel', function () { clearTimeout(holdTimer); drag = null; if (gesture) settle(); });
   view.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   view.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
 
@@ -103,12 +121,12 @@ function run() {
     words.appendChild(box);
     return box;
   }
-  function updateWords() {
-    const lo = Math.max(0, Math.floor((cam - 1) / SPAN)), hi = Math.floor((cam + 1) / SPAN);
+  function updateWords(t) {
+    const lo = Math.max(0, Math.floor(pos)), hi = lo + 1;
     for (let i = lo; i <= hi; i++) {
       const p = world.place(i);
       if (!live.has(i)) live.set(i, textFor(p));
-      const d = ((i + 0.5) * SPAN - cam), k = smooth(1 - Math.abs(d) / 0.42), box = live.get(i);
+      const k = smooth(1 - Math.abs(pos - i) / 0.45) * (i === near ? smooth((t - arrivedAt - 0.3) / 1.2) : 1), box = live.get(i);
       box.style.opacity = k.toFixed(3);
       box.style.letterSpacing = ((1 - k) * 0.5).toFixed(3) + 'em';
       box.style.filter = k < 0.98 ? 'blur(' + ((1 - k) * 6).toFixed(1) + 'px)' : '';
@@ -119,7 +137,7 @@ function run() {
   /* ---- now and then, something: a tape slip, letters melting, a blink, the candle guttering ---- */
   const EVENTS = { glitch: 0.45, melt: 1.4, scramble: 1.1, gutter: 1.8, blink: 0.5, ripple: 1.5 };
   const CALM = ['blink', 'gutter'];
-  let evName = '', evT0 = -1, nextEvent = rand(8, 13);
+  let evName = '', evT0 = -1, nextEvent = rand(9, 14);
   function happen(n, t) { evName = n; evT0 = t; if (n === 'ripple') ripple = { x: rand(0.2, 0.8), y: rand(0.25, 0.75), t: t, a: 0.4 }; if (n === 'glitch') sound.slip(); }
 
   /* ---- opening: you close your eyes ---- */
@@ -127,67 +145,81 @@ function run() {
   let lidT0 = -1;
   function begin() {
     if (started) return;
-    started = true; startedAt = clock(); lidT0 = startedAt;
+    started = true; startedAt = clock(); lidT0 = startedAt; arrivedAt = startedAt + 1;
     sound.start(); showSound(sound.isOn());
     lids.classList.add('gone');
     setTimeout(function () { lids.hidden = true; hint.classList.add('on'); }, 1800);
   }
   $('#close').addEventListener('click', begin);
-  if (touchy) hint.textContent = 'swipe down · hold to grow a rose';
+  if (touchy) hint.textContent = 'swipe up to go deeper · hold to grow a rose';
 
   if (/[?&]debug\b/.test(location.search)) {
     window.__sleep = {
-      begin: begin, go: function (y) { cam = camT = y; camV = 0; }, at: function (i) { cam = camT = (i + 0.5) * SPAN; camV = 0; },
-      light: function (x, y) { light.x = light.tx = x; light.y = light.ty = y; }, event: function (n) { happen(n, clock()); },
-      plant: function (u, v) { world.plant(u, cam + v - 0.5, clock()); }, type: function (i) { return world.place(i).type; }, cam: function () { return cam; }
+      begin: begin, at: function (i) { pos = target = i; vel = 0; gesture = false; }, to: function (i) { target = i; gesture = false; },
+      light: function (x, y) { light.x = light.tx = x; light.y = light.ty = y; light.lastMove = clock() + 1e6; }, event: function (n) { happen(n, clock()); },
+      plant: function (u, v) { world.plant(near, u, v, clock()); }, type: function (i) { return world.place(i).type; }, pos: function () { return pos; }, age: function (a) { arrivedAt = clock() - a; }
     };
   }
 
   /* ---- every frame ---- */
   let last = clock();
+  const stamp = $('#stamp');
   function frame() {
     const t = clock(), dt = Math.min(0.05, t - last); last = t;
-    // walking: smooth, with a little drift after a swipe
-    if (Math.abs(camV) > 0.001) { camT = Math.max(SPAN * 0.5 - 0.25, camT + camV * dt); camV *= Math.exp(-dt * 2.2); }
-    cam += (camT - cam) * (1 - Math.exp(-dt * 3.2));
+    if (gesture && !drag && t - lastWheel > 0.18) settle();
+    // a slow spring: going from one place to the next takes about a breath
+    const k = 26; vel += ((target - pos) * k - vel * 2 * Math.sqrt(k)) * dt; pos += vel * dt;
+    if (pos < 0) { pos = 0; vel = 0; }
+    const ia = Math.floor(pos + 1e-4), frac = Math.max(0, pos - ia), p = smooth(frac);
+    const n2 = Math.round(pos);
+    if (n2 !== near) { near = n2; arrivedAt = t; }
+
     // the candle follows lazily; left alone, it wanders
     if (t - light.lastMove > (touchy ? 2.5 : 8)) { light.tx = 0.5 + Math.sin(t * 0.21) * 0.28 + Math.sin(t * 0.53) * 0.06; light.ty = 0.48 + Math.sin(t * 0.17 + 1) * 0.2; }
     light.x += (light.tx - light.x) * (1 - Math.exp(-dt * 4.5)); light.y += (light.ty - light.y) * (1 - Math.exp(-dt * 4.5));
 
-    if (started && evT0 < 0 && t > startedAt + nextEvent) { const pool = reduced ? CALM : Object.keys(EVENTS); happen(pool[Math.floor(Math.random() * pool.length)], t); nextEvent = t - startedAt + rand(9, 17); }
+    if (started && evT0 < 0 && t > startedAt + nextEvent && p < 0.01) { const pool = reduced ? CALM : Object.keys(EVENTS); happen(pool[Math.floor(Math.random() * pool.length)], t); nextEvent = t - startedAt + rand(10, 18); }
     let ev = 0;
-    if (evT0 >= 0) { const k = (t - evT0) / EVENTS[evName]; ev = k >= 1 ? 0 : Math.sin(Math.PI * k); if (k >= 1) evT0 = -1; }
+    if (evT0 >= 0) { const kk = (t - evT0) / EVENTS[evName]; ev = kk >= 1 ? 0 : Math.sin(Math.PI * kk); if (kk >= 1) evT0 = -1; }
     const e = function (n) { return evT0 >= 0 && evName === n ? ev : 0; };
 
-    // the picture the letters are read from
-    world.draw(px, W, H, cam, t, { U: U, dt: dt, lx: light.x * W, ly: (1 - light.y) * H });
-    field.source(pic);
+    // the two pictures: where you are (drifting up as you leave), and where you are going (rising into place)
+    const env = { U: U, dt: dt, lx: light.x * W, ly: (1 - light.y) * H };
+    env.age = near === ia ? t - arrivedAt : 0;
+    world.draw(ia, xa, W, H, -p * H * 0.16, t, env);
+    field.source(0, picA);
+    if (p > 0.001) {
+      env.age = near === ia + 1 ? t - arrivedAt : 0;
+      world.draw(ia + 1, xb, W, H, (1 - p) * H * 0.16, t, env);
+      field.source(1, picB);
+    }
+    A.uP.value = p;
+    A.uMode.value = reduced ? 0 : (Math.floor(ia * 2.618 + (visit % 7)) % MODES.length);
+    A.uSeed.value = (ia * 13.7) % 97;
 
     const flick = 0.93 + 0.05 * Math.sin(t * 7.3) + 0.04 * Math.sin(t * 13.1 + 1) + (Math.random() - 0.5) * 0.03;
     A.uLight.value.set(light.x, light.y, (small ? 0.36 : 0.3) * flick);
-    A.uLightAmt.value = 1.25 * (1 - e('gutter') * 0.75);
+    A.uLightAmt.value = 1.05 * (1 - e('gutter') * 0.75);
     A.uAmb.value = 0.24 + 0.04 * Math.sin(t * 0.3);
     A.uTime.value = t;
-    A.uScramble.value = (reduced ? 0.001 : 0.004) + e('scramble') * 0.08 + Math.min(0.05, Math.abs(cam - camT) * 0.05);
+    A.uScramble.value = (reduced ? 0.001 : 0.004) + e('scramble') * 0.08;
     A.uMelt.value = reduced ? 0 : e('melt');
     const ra = t - ripple.t;
     A.uRipple.value.set(ripple.x, ripple.y, ra, ra < 1.6 ? ripple.a * (1 - ra / 1.6) : 0);
     F.uTime.value = t;
-    F.uGlitch.value = e('glitch') + Math.min(0.6, Math.abs(cam - camT) * 0.25);
+    F.uGlitch.value = e('glitch');
     let lid = e('blink');
-    if (lidT0 >= 0) { const k = (t - lidT0) / 2.6; lid = Math.max(lid, k < 0.35 ? smooth(k / 0.35) : 1 - smooth((k - 0.45) / 0.55)); if (k > 1) lidT0 = -1; }
-    if (!started) lid = 0.0;
-    F.uLids.value = lid;
-    F.uBloom.value = 0.85 + 0.1 * Math.sin(t * 0.4);
+    if (lidT0 >= 0) { const kk = (t - lidT0) / 2.6; lid = Math.max(lid, kk < 0.35 ? smooth(kk / 0.35) : 1 - smooth((kk - 0.45) / 0.55)); if (kk > 1) lidT0 = -1; }
+    F.uLids.value = started ? lid : 0;
+    F.uBloom.value = 0.85 + 0.1 * Math.sin(t * 0.4) + Math.sin(Math.PI * p) * 0.25;
     field.render();
 
-    updateWords();
-    const depth = Math.max(0, (cam - SPAN * 0.5) * 9.5), mins = Math.floor((t - startedAt) / 60), secs = Math.floor((t - startedAt) % 60);
+    updateWords(t);
+    const depth = pos * 9.5, mins = Math.floor((t - startedAt) / 60), secs = Math.floor((t - startedAt) % 60);
     const st = started ? 'asleep ' + String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0') + '  ·  depth ' + depth.toFixed(0) + ' m' : '';
     if (stamp.textContent !== st) stamp.textContent = st;
     requestAnimationFrame(frame);
   }
-  const stamp = $('#stamp');
   window.addEventListener('resize', size);
   Promise.all([document.fonts.load('400 20px "IBM Plex Mono"'), document.fonts.load('400 40px "Instrument Serif"')]).catch(function () {}).then(function () {
     size();
