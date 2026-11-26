@@ -4,7 +4,7 @@
  * deeper, and the next place comes through the letters of this one; hold still to make a
  * rose grow where the light is. */
 import * as THREE from '../vendor/three.module.min.js';
-import { createWorld } from './world.js?v=6';
+import { createWorld } from './world.js?v=10';
 import { createField, MODES } from './field.js?v=5';
 import * as sound from './sound.js?v=1';
 
