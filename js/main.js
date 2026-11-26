@@ -4,9 +4,9 @@
  * deeper, and the next place comes through the letters of this one; hold still to make a
  * rose grow where the light is. */
 import * as THREE from '../vendor/three.module.min.js';
-import { createWorld } from './world.js?v=14';
-import { createField, MODES } from './field.js?v=5';
-import * as sound from './sound.js?v=1';
+import { createWorld } from './world.js?v=15';
+import { createField, MODES } from './field.js?v=8';
+import * as sound from './sound.js?v=2';
 
 const $ = function (s) { return document.querySelector(s); };
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -104,7 +104,7 @@ function run() {
     clearTimeout(holdTimer);
     if (drag.touch && drag.moved) { if (Math.abs(drag.v) > 0.8 && Math.round(target) === rest) target = rest + Math.sign(drag.v); settle(); }
     else if (drag.touch) gesture = false;
-    if (!drag.moved && clock() - drag.lt < 0.35) { rippleAt(e.clientX, e.clientY, 0.35); sound.tick(); }
+    if (!drag.moved && clock() - drag.lt < 0.35) { rippleAt(e.clientX, e.clientY, 0.35); if (!knock(e.clientX, e.clientY)) sound.tick(); }
     drag = null;
   });
   window.addEventListener('pointercancel', function () { clearTimeout(holdTimer); drag = null; if (gesture) settle(); });
@@ -142,13 +142,37 @@ function run() {
 
   /* ---- opening: you close your eyes ---- */
   const lids = $('#lids');
+  // opening your eyes: dark, then half open, a blink, then open
+  function lidAt(k) {
+    if (k < 0.9) return 1;
+    if (k < 1.7) return 1 - 0.62 * smooth((k - 0.9) / 0.8);
+    if (k < 2.0) return 0.38 + 0.54 * smooth((k - 1.7) / 0.3);
+    if (k < 3.4) return 0.92 * (1 - smooth((k - 2.0) / 1.4));
+    return 0;
+  }
   let lidT0 = -1;
+
+  /* ---- a secret: knock on the glass too many times, and it breaks ---- */
+  let knocks = [], crack = 0, crackShown = 0, crackT = -10, fallT0 = -1;
+  const hit = { x: 0.5, y: 0.5 }, broke = $('#broke');
+  function knock(cx, cy) {
+    if (!started || fallT0 >= 0) return false;
+    const t = clock();
+    knocks.push(t); knocks = knocks.filter(function (a) { return t - a < 2.4; });
+    if (crack === 0 && knocks.length < 7) return false;
+    if (crack === 0) { hit.x = cx / window.innerWidth; hit.y = 1 - cy / window.innerHeight; crack = 0.42; sound.crack(1); }
+    else { crack = Math.min(1.2, crack + 0.1); sound.crack(0.55); }
+    crackT = t;
+    if (crack >= 1.2) { fallT0 = t; sound.shatter(); }
+    return true;
+  }
   function begin() {
     if (started) return;
-    started = true; startedAt = clock(); lidT0 = startedAt; arrivedAt = startedAt + 1;
+    started = true; startedAt = clock(); lidT0 = startedAt; arrivedAt = startedAt + 3;
     sound.start(); showSound(sound.isOn());
     lids.classList.add('gone');
-    setTimeout(function () { lids.hidden = true; hint.classList.add('on'); }, 1800);
+    setTimeout(function () { lids.hidden = true; }, 1000);
+    setTimeout(function () { hint.classList.add('on'); }, 3400);
   }
   $('#close').addEventListener('click', begin);
   if (touchy) hint.textContent = 'swipe up to go deeper · hold to grow a rose';
@@ -157,7 +181,7 @@ function run() {
     window.__sleep = {
       begin: begin, at: function (i) { pos = target = i; vel = 0; gesture = false; }, to: function (i) { target = i; gesture = false; },
       light: function (x, y) { light.x = light.tx = x; light.y = light.ty = y; light.lastMove = clock() + 1e6; }, event: function (n) { happen(n, clock()); },
-      plant: function (u, v) { world.plant(near, u, v, clock()); }, type: function (i) { return world.place(i).type; }, pos: function () { return pos; }, age: function (a) { arrivedAt = clock() - a; }
+      plant: function (u, v) { world.plant(near, u, v, clock()); }, knock: function (x, y) { return knock(x, y); }, crack: function () { return crack; }, fall: function () { return fallT0 < 0 ? -1 : clock() - fallT0; }, type: function (i) { return world.place(i).type; }, pos: function () { return pos; }, age: function (a) { arrivedAt = clock() - a; }
     };
   }
 
@@ -207,11 +231,25 @@ function run() {
     const ra = t - ripple.t;
     A.uRipple.value.set(ripple.x, ripple.y, ra, ra < 1.6 ? ripple.a * (1 - ra / 1.6) : 0);
     F.uTime.value = t;
-    F.uGlitch.value = e('glitch');
+    // the broken glass: it cracks, it spreads; left alone it grows back; pushed too far, it falls
+    let dark = 0;
+    if (fallT0 >= 0) {
+      const k = t - fallT0;
+      F.uFall.value = smooth(k / 1.4);
+      dark = smooth((k - 1.0) / 0.6) * (1 - smooth((k - 4.6) / 0.4));
+      broke.classList.toggle('on', k > 1.5 && k < 4.4);
+      document.documentElement.classList.toggle('broken', k > 1.0 && k < 4.8);
+      if (k > 5) { fallT0 = -1; crack = 0; crackShown = 0; knocks = []; F.uFall.value = 0; lidT0 = t - 0.9; }
+    } else if (crack > 0 && t - crackT > 6) { crack = Math.max(0, crack - dt * 0.12); }
+    crackShown += (crack - crackShown) * (1 - Math.exp(-dt * 14));
+    F.uShatter.value = Math.min(1, crackShown); F.uHit.value.set(hit.x, hit.y); F.uDark.value = dark;
+    const burst = Math.exp(-(t - crackT) * 5) * (crack > 0 ? 1.4 : 0) + (fallT0 >= 0 ? 0.9 : 0);
+    F.uGlitch.value = Math.max(e('glitch'), burst);
+    A.uScramble.value += burst * 0.25;
     let lid = e('blink');
-    if (lidT0 >= 0) { const kk = (t - lidT0) / 2.6; lid = Math.max(lid, kk < 0.35 ? smooth(kk / 0.35) : 1 - smooth((kk - 0.45) / 0.55)); if (kk > 1) lidT0 = -1; }
+    if (lidT0 >= 0) { const kk = t - lidT0; lid = Math.max(lid, lidAt(kk)); if (kk > 3.4) lidT0 = -1; }
     F.uLids.value = started ? lid : 0;
-    F.uBloom.value = 0.85 + 0.1 * Math.sin(t * 0.4) + Math.sin(Math.PI * p) * 0.25;
+    F.uBloom.value = 0.85 + 0.1 * Math.sin(t * 0.4) + Math.sin(Math.PI * p) * 0.25 + (lidT0 >= 0 ? lid * 0.8 : 0);
     field.render();
 
     updateWords(t);

@@ -39,8 +39,17 @@ body { font-family: var(--f-mono); -webkit-font-smoothing: antialiased; touch-ac
 
 /* before: your eyes are still open */
 .lids { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-  background: radial-gradient(ellipse at 50% 45%, #2a1458 0%, #12082c 45%, #05020f 100%); transition: opacity 1.6s ease, filter 1.6s ease; }
-.lids.gone { opacity: 0; filter: blur(8px); pointer-events: none; }
+  background: radial-gradient(ellipse at 50% 45%, #2a1458 0%, #12082c 45%, #05020f 100%); transition: opacity 0.9s ease; }
+.lids.gone { opacity: 0; pointer-events: none; }
+.lids.gone > * { transform: scale(0.97); transition: transform 0.9s ease; }
+
+/* after the glass gives way */
+.broke { position: fixed; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9em; pointer-events: none; opacity: 0; transition: opacity 0.6s ease; }
+.broke.on { opacity: 1; }
+.words, .hint.on { transition: opacity 0.5s ease; }
+.broken .words, .broken .hint.on { opacity: 0; }
+.broke .line { margin: 0; font: 400 clamp(1rem, 2.6vw, 1.9rem) var(--f-serif); letter-spacing: 0.42em; padding-left: 0.42em; color: var(--ink); text-shadow: 0 0 2px #fff, 0 0 18px rgba(200, 120, 255, 0.9); text-align: center; }
+.broke .note { margin: 0; font: 300 0.72rem var(--f-mono); letter-spacing: 0.24em; color: var(--soft); }
 .lids .title { margin: 0; font: 400 clamp(1.6rem, 5vw, 3.4rem) var(--f-serif); letter-spacing: 0.5em; padding-left: 0.5em; color: var(--ink);
   text-shadow: 0 0 2px #fff, 0 0 20px rgba(200, 120, 255, 0.9), 0 0 50px rgba(120, 60, 220, 0.7); }
 .lids .sub { margin: 0; font: 300 0.75rem var(--f-mono); letter-spacing: 0.3em; color: var(--soft); }

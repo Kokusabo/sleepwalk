@@ -107,23 +107,72 @@ void main() {
 const FINAL = `
 precision highp float;
 uniform sampler2D tA, tB;
-uniform vec2 uRes;
-uniform float uTime, uGlitch, uLids, uBloom, uGrain;
+uniform vec2 uRes, uHit;
+uniform float uTime, uGlitch, uLids, uBloom, uGrain, uShatter, uFall, uDark;
 ${H1}
+vec2 h2(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+// broken glass: which piece a point is on, and how far it is from that piece's edge
+vec3 voro(vec2 x) {
+  vec2 n = floor(x), f = fract(x), mg = vec2(0.0), mr = vec2(0.0);
+  float md = 8.0;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j)), r = g + h2(n + g) - f; float d = dot(r, r);
+    if (d < md) { md = d; mr = r; mg = g; }
+  }
+  md = 8.0;
+  for (int j = -2; j <= 2; j++) for (int i = -2; i <= 2; i++) {
+    vec2 g = mg + vec2(float(i), float(j)), r = g + h2(n + g) - f;
+    if (dot(mr - r, mr - r) > 0.00001) md = min(md, dot(0.5 * (mr + r), normalize(r - mr)));
+  }
+  return vec3(md, n + mg);
+}
 void main() {
   vec2 uv = gl_FragCoord.xy / uRes;
-  if (uGlitch > 0.001) {
-    float row = floor(uv.y * 30.0), tk = floor(uTime * 14.0);
-    uv.x += step(0.82, h1(vec2(row, tk))) * (h1(vec2(row, tk + 1.0)) - 0.5) * 0.07 * uGlitch;
+  vec2 asp = vec2(uRes.x / uRes.y, 1.0);
+  float crack = 0.0, onGlass = 0.0, tint = 1.0;
+  vec2 sid = vec2(0.0);
+  if (uShatter > 0.001) {
+    vec2 q = (uv - uHit) * asp; float r = length(q), reach = uShatter * 1.7;
+    if (r < reach) {
+      vec3 v = voro(normalize(q + 1e-5) * pow(r, 0.5) * 6.5);
+      sid = v.yz; onGlass = 1.0;
+      float fade = 1.0 - smoothstep(reach * 0.6, reach, r);
+      crack = (1.0 - smoothstep(0.0, 0.018, v.x)) * fade * 0.8;
+      vec2 rnd = h2(sid) - 0.5;
+      // each piece sits a little wrong, pushed away from where it was hit; when it gives way, it falls
+      uv += (rnd * 0.014 + normalize(q + 1e-5) / asp * 0.007) * uShatter * fade;
+      uv.y += uFall * uFall * (0.2 + h2(sid + 3.1).x * 1.2);
+      tint = 1.0 + rnd.x * 0.35 * uShatter;
+    }
+    // long cracks running out from the hit, and rings round it
+    float a = atan(q.y, q.x), k = a * 9.0 / 6.2831853 + 0.3 * sin(r * 9.0 + a * 2.0), dk = abs(fract(k + 0.5) - 0.5) * 6.2831853 / 9.0 * r;
+    crack = max(crack, (1.0 - smoothstep(0.0, 0.0025, dk)) * step(r, reach * 1.15) * step(0.02, r) * 0.9);
+    float ring = abs(fract(r * 16.0) - 0.5) / 16.0;
+    crack = max(crack, (1.0 - smoothstep(0.0, 0.003, ring)) * step(r, reach * 0.4) * step(0.5, h1(vec2(floor(a * 3.0), floor(r * 16.0)))));
+    crack = max(crack, smoothstep(0.035, 0.0, r) * uShatter);          // where it was hit, white
   }
-  vec2 ca = (uv - 0.5) * 0.005;
+  float g = max(uGlitch, uShatter * 0.25);
+  if (g > 0.001) {
+    float row = floor(uv.y * 30.0), tk = floor(uTime * 14.0);
+    uv.x += step(0.82, h1(vec2(row, tk))) * (h1(vec2(row, tk + 1.0)) - 0.5) * 0.07 * g;
+  }
+  vec2 ca = (uv - 0.5) * 0.005 + vec2(0.004, 0.0) * uShatter;
   vec3 col = vec3(texture2D(tA, uv + ca).r, texture2D(tA, uv).g, texture2D(tA, uv - ca).b);
   col += texture2D(tB, uv).rgb * uBloom * vec3(1.0, 0.82, 1.12);
+  if (uv.y > 1.0 || uv.y < 0.0) col = vec3(0.0);                     // where a piece has fallen away
+  col *= tint;
+  if (onGlass > 0.5 && h2(sid + 7.7).x < 0.12 * uShatter && fract(uTime * 3.0 + h2(sid).y) < 0.3) col = vec3(col.b, col.r * 0.5, col.b) * 1.6;   // a piece that flickers the wrong colour
+  col = mix(col, vec3(0.93, 0.88, 1.0), crack * 0.75 * (1.0 - uFall));
+  col *= 1.0 - uFall * 0.6 * onGlass;
   col += (h1(gl_FragCoord.xy + fract(uTime * 7.3) * 91.0) - 0.5) * uGrain;
-  float v = length((uv - 0.5) * vec2(1.0, 0.8));
+  float v = length((gl_FragCoord.xy / uRes - 0.5) * vec2(1.0, 0.8));
   col *= 1.0 - smoothstep(0.35, 0.95, v) * 0.6;
-  float e = abs(uv.y - 0.5) * 2.0, lid = smoothstep(1.0 - uLids - 0.1, 1.0 - uLids + 0.02, e);
-  col *= 1.0 - lid;
+  // eyelids, shaped like an eye: the opening is widest in the middle
+  vec2 sv = gl_FragCoord.xy / uRes;
+  float ax = abs(sv.x - 0.5) * 2.0, e = abs(sv.y - 0.5) * 2.0;
+  float hh = (1.0 - uLids) * 1.12 * (1.0 - 0.78 * ax * ax * min(1.0, uLids * 2.5));   // how far the eye is open, here
+  float lid = uLids < 0.002 ? 0.0 : uLids > 0.995 ? 1.0 : smoothstep(hh - 0.05, hh + 0.03, e);
+  col *= (1.0 - lid) * (1.0 - uDark);
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -147,7 +196,8 @@ export function createField(renderer) {
     uLight: { value: new THREE.Vector3(0.5, 0.5, 0.3) }, uRipple: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }
   };
   const B = { tSrc: { value: rtA.texture }, uTexel: { value: new THREE.Vector2(1, 1) } };
-  const F = { tA: { value: rtA.texture }, tB: { value: rtB.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uGlitch: { value: 0 }, uLids: { value: 0 }, uBloom: { value: 0.9 }, uGrain: { value: 0.05 } };
+  const F = { tA: { value: rtA.texture }, tB: { value: rtB.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uGlitch: { value: 0 }, uLids: { value: 0 }, uBloom: { value: 0.9 }, uGrain: { value: 0.05 },
+    uShatter: { value: 0 }, uFall: { value: 0 }, uDark: { value: 0 }, uHit: { value: new THREE.Vector2(0.5, 0.5) } };
   const quad = function (frag, U) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: U, vertexShader: VERT, fragmentShader: frag, depthTest: false, depthWrite: false }));
     m.frustumCulled = false; const s = new THREE.Scene(); s.add(m); return s;

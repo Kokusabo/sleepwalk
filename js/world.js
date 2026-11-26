@@ -7,7 +7,7 @@ import { TAU, rng, rose, roseStem, leaf, bush, eye, gateFrame, gateDoor, candle,
 import { angel, grave, silhouette, POSES } from './angels.js?v=4';
 
 export const SPAN = 1.6;                        // how far a place's own sky reaches above and below the screen
-const FIRST = ['field', 'bloom', 'eyes', 'gate', 'angel', 'candles', 'xerox', 'avenue', 'moon', 'stairs'];
+const FIRST = ['field', 'bloom', 'eyes', 'gate', 'angel', 'candles', 'avenue', 'moon', 'stairs'];
 const LINES = {
   title: ['', 'scroll down, slowly'],
   field: ['THE ROSES ARE AWAKE', 'nobody planted them'],

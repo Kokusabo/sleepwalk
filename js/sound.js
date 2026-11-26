@@ -101,3 +101,31 @@ export function slip() {
   s.buffer = b; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.8; g.gain.value = 0.05;
   s.connect(f); f.connect(g); g.connect(master); s.start(t);
 }
+
+// glass: a crack, sharp and high, and the ringing of it
+function noiseBurst(t, len, hp, gain, dest) {
+  const n = Math.floor(ctx.sampleRate * len), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+  s.buffer = b; f.type = 'highpass'; f.frequency.value = hp; g.gain.value = gain;
+  s.connect(f); f.connect(g); g.connect(dest || master); s.start(t);
+}
+function ping(t, fr, gain, len) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'sine'; o.frequency.value = fr;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g); g.connect(wet); g.connect(dry); o.start(t); o.stop(t + len + 0.05);
+}
+export function crack(k) {
+  if (!ctx || !on) return;
+  const t = ctx.currentTime;
+  noiseBurst(t, 0.14, 2200, 0.5 * k);
+  for (let i = 0; i < 3 + Math.round(k * 3); i++) ping(t + Math.random() * 0.06, 2200 + Math.random() * 3800, 0.035 * k, 0.4 + Math.random() * 0.5);
+}
+// the whole pane giving way: a long rush, and pieces landing for a while after
+export function shatter() {
+  if (!ctx || !on) return;
+  const t = ctx.currentTime;
+  noiseBurst(t, 1.3, 900, 0.55);
+  for (let i = 0; i < 26; i++) { const d = Math.pow(Math.random(), 1.6) * 1.6; ping(t + d, 1800 + Math.random() * 4800, 0.04 * (1 - d / 2), 0.3 + Math.random() * 0.6); if (Math.random() < 0.4) noiseBurst(t + d, 0.05, 3000, 0.15); }
+}
